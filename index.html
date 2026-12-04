@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notepad – write together, no sign-up</title>
+<meta name="description" content="Free online notepad. Open a pad, share the link, and write together in real time.">
+<style>
+:root{--bg:#eef1f5;--panel:#fff;--ink:#1b2430;--mute:#66727f;--line:#d5dbe3;--accent:#0f6b6b;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#12171d;--panel:#1a212a;--ink:#e6ebf1;--mute:#93a0ae;--line:#2b3541;--accent:#4fb8b0;--accent-ink:#08201e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--accent)}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+header a.logo{font-weight:700;font-size:1.1rem;color:var(--ink);text-decoration:none}
+main{flex:1;width:100%;max-width:760px;margin:0 auto;padding:48px 20px}
+h1{font:700 2.4rem/1.15 Georgia,"Times New Roman",serif;margin:0 0 12px;letter-spacing:-.01em}
+p.lead{color:var(--mute);margin:0 0 28px;max-width:52ch}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 16px;border-radius:8px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600;padding:12px 22px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+form.open{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+input[type=text]{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);flex:1;min-width:180px}
+h2{font-size:1.05rem;margin:40px 0 8px}
+ul.pads{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+ul.pads li{border-bottom:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:12px}
+.mute{color:var(--mute);font-size:.9rem}
+#pad{display:none;flex:1;flex-direction:column}
+.bar{display:flex;gap:10px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.bar .name{font-weight:600;margin-right:auto;overflow:hidden;text-overflow:ellipsis}
+.bar label{font-size:.9rem;color:var(--mute);display:flex;gap:6px;align-items:center}
+#text{flex:1;width:100%;border:0;resize:none;padding:24px max(20px,calc((100% - 820px)/2));background:var(--bg);color:var(--ink);font:1.05rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:calc(100vh - 110px)}
+#text:focus{outline:none}
+#err{display:none;background:#fde8e8;color:#8a1c1c;padding:10px 20px;font-size:.9rem}
+footer{padding:16px 20px;text-align:center;color:var(--mute);font-size:.85rem;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header><a class="logo" href="/">Notepad</a><span class="mute" id="status"></span></header>
+<div id="err"></div>
+
+<main id="home">
+  <h1>Write together, instantly.</h1>
+  <p class="lead">Open a pad, share the link, and everyone sees edits as they happen. No account needed.</p>
+  <button class="primary" id="new">Start a new pad</button>
+  <form class="open" id="openForm">
+    <input type="text" id="openName" placeholder="Open a pad by name" maxlength="40" aria-label="Pad name">
+    <button type="submit">Open pad</button>
+  </form>
+  <h2>Public pads</h2>
+  <ul class="pads" id="publicList"><li class="mute">Loading…</li></ul>
+</main>
+
+<section id="pad">
+  <div class="bar">
+    <span class="name" id="padName"></span>
+    <label><input type="checkbox" id="pub"> List in public pads</label>
+    <button id="copy">Copy link</button>
+  </div>
+  <textarea id="text" placeholder="Start typing. Anyone with this link can edit." spellcheck="true" disabled></textarea>
+</section>
+
+<footer>Anyone with a pad's link can edit it. Don't store passwords or private data here.</footer>
+
+<script type="module">
+// ====== 1. PASTE YOUR FIREBASE CONFIG HERE ======
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyALWLJcHjLrxmPtzv3qBSJajKI5kEnk_E4",
+  authDomain: "notepadr-2b4ad.firebaseapp.com",
+  projectId: "notepadr-2b4ad",
+  appId: "1:977475015108:web:a351b4b640130e0b0b1491"
+};
+// =================================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, setDoc, onSnapshot, collection, query, where, limit, getDocs, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const clean = s => (s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+const randomName = () => Math.random().toString(36).slice(2, 10);
+const showErr = m => { $("err").textContent = m; $("err").style.display = "block"; };
+
+if (FIREBASE_CONFIG.apiKey === "YOUR_API_KEY") showErr("Firebase isn't set up yet. Add your config at the top of index.html.");
+
+let db;
+try { db = getFirestore(initializeApp(FIREBASE_CONFIG)); } catch (e) { showErr("Could not start Firebase: " + e.message); }
+
+const padId = clean(decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, "")));
+const go = name => { location.href = "/" + clean(name); };
+
+$("new").onclick = () => go(randomName());
+$("openForm").onsubmit = e => { e.preventDefault(); const n = clean($("openName").value); if (n) go(n); };
+
+if (padId && padId !== "index.html") openPad(padId); else loadHome();
+
+async function loadHome() {
+  const ul = $("publicList");
+  if (!db) { ul.innerHTML = ""; return; }
+  try {
+    const snap = await getDocs(query(collection(db, "pads"), where("public", "==", true), limit(20)));
+    const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+    ul.innerHTML = "";
+    if (!rows.length) { ul.innerHTML = '<li class="mute">No public pads yet. Tick "List in public pads" in any pad to add it here.</li>'; return; }
+    for (const r of rows) {
+      const li = document.createElement("li");
+      const a = document.createElement("a"); a.href = "/" + r.id; a.textContent = r.id;
+      const s = document.createElement("span"); s.className = "mute";
+      s.textContent = (r.text || "").trim().slice(0, 50).replace(/\s+/g, " ");
+      li.append(a, s); ul.append(li);
+    }
+  } catch (e) { ul.innerHTML = '<li class="mute">Could not load public pads.</li>'; }
+}
+
+function openPad(id) {
+  $("home").style.display = "none";
+  $("pad").style.display = "flex";
+  $("padName").textContent = id;
+  document.title = id + " – Notepad";
+  if (!db) return;
+
+  const ta = $("text"), ref = doc(db, "pads", id);
+  let timer = null, dirty = false;
+
+  const save = async () => {
+    timer = null;
+    $("status").textContent = "Saving…";
+    try {
+      await setDoc(ref, { text: ta.value, public: $("pub").checked, updatedAt: serverTimestamp() }, { merge: true });
+      dirty = false; $("status").textContent = "Saved";
+    } catch (e) { $("status").textContent = "Not saved"; showErr("Could not save: " + e.message); }
+  };
+  const queueSave = () => { dirty = true; $("status").textContent = "Editing…"; clearTimeout(timer); timer = setTimeout(save, 350); };
+
+  ta.addEventListener("input", queueSave);
+  $("pub").addEventListener("change", save);
+  $("copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); $("copy").textContent = "Copied"; }
+    catch { $("copy").textContent = "Copy failed"; }
+    setTimeout(() => $("copy").textContent = "Copy link", 1500);
+  };
+
+  onSnapshot(ref, snap => {
+    ta.disabled = false;
+    const d = snap.data();
+    if (!d) return;
+    $("pub").checked = !!d.public;
+    if (snap.metadata.hasPendingWrites || dirty) return;  // don't clobber your own typing
+    const next = d.text || "", prev = ta.value;
+    if (next === prev) return;
+    // keep the cursor where it was relative to the unchanged text
+    let p = 0; while (p < prev.length && p < next.length && prev[p] === next[p]) p++;
+    let s = 0; while (s < prev.length - p && s < next.length - p && prev[prev.length - 1 - s] === next[next.length - 1 - s]) s++;
+    const fix = pos => pos <= p ? pos : pos >= prev.length - s ? pos + (next.length - prev.length) : p;
+    const a = fix(ta.selectionStart), b = fix(ta.selectionEnd), top = ta.scrollTop;
+    ta.value = next; ta.setSelectionRange(a, b); ta.scrollTop = top;
+    $("status").textContent = "Updated";
+  }, e => showErr("Connection problem: " + e.message));
+  setTimeout(() => { ta.disabled = false; }, 1500);  // new pad with no doc yet
+}
+</script>
+</body>
+</html>
