@@ -6,15 +6,13 @@
 <title>Notepad – write together, no sign-up</title>
 <meta name="description" content="Free online notepad. Open a pad, share the link, and write together in real time.">
 <style>
-:root{--bg:#eef1f5;--panel:#fff;--ink:#1b2430;--mute:#66727f;--line:#d5dbe3;--accent:#0f6b6b;--accent-ink:#fff;--hover:#f3f6f9;--active:#e3f0ef}
-@media (prefers-color-scheme:dark){:root{--bg:#12171d;--panel:#1a212a;--ink:#e6ebf1;--mute:#93a0ae;--line:#2b3541;--accent:#4fb8b0;--accent-ink:#08201e;--hover:#212a35;--active:#1c3331}}
+:root{--bg:#eef1f5;--panel:#fff;--ink:#1b2430;--mute:#66727f;--line:#d5dbe3;--accent:#0f6b6b;--accent-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#12171d;--panel:#1a212a;--ink:#e6ebf1;--mute:#93a0ae;--line:#2b3541;--accent:#4fb8b0;--accent-ink:#08201e}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column}
 a{color:var(--accent)}
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
 header a.logo{font-weight:700;font-size:1.1rem;color:var(--ink);text-decoration:none}
-.layout{flex:1;display:flex;min-height:0}
-.content{flex:1;min-width:0;display:flex;flex-direction:column}
 main{flex:1;width:100%;max-width:760px;margin:0 auto;padding:48px 20px}
 h1{font:700 2.4rem/1.15 Georgia,"Times New Roman",serif;margin:0 0 12px;letter-spacing:-.01em}
 p.lead{color:var(--mute);margin:0 0 28px;max-width:52ch}
@@ -28,18 +26,17 @@ ul.pads{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 ul.pads li{border-bottom:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:12px}
 .mute{color:var(--mute);font-size:.9rem}
 
-/* Left panel: recent pads */
-aside#recent{width:270px;flex:none;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto}
-aside#recent h2{margin:0;padding:14px 16px 10px;font-size:.95rem}
-ul.recent{list-style:none;margin:0;padding:0}
-ul.recent li a{display:block;padding:10px 16px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
-ul.recent li a:hover{background:var(--hover)}
-ul.recent li a[aria-current=page]{background:var(--active)}
-ul.recent .rn{display:block;font-weight:600;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-ul.recent .rt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--mute);font-size:.85rem;line-height:1.4;margin-top:2px;word-break:break-word}
-ul.recent li.empty{padding:10px 16px;border-top:1px solid var(--line)}
-
-#pad{display:none;flex:1;flex-direction:column}
+/* pad view: left history panel + editor */
+#pad{display:none;flex:1;flex-direction:row;min-height:0}
+#hist{width:260px;flex:none;background:var(--panel);border-right:1px solid var(--line);padding:14px;overflow-y:auto;max-height:calc(100vh - 57px)}
+#hist .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#hist h3{margin:0;font-size:.95rem}
+#hist .clear{padding:4px 10px;font-size:.8rem}
+#histList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#histList li button{display:block;width:100%;text-align:left;padding:8px 10px;font:.85rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;white-space:pre-wrap;word-break:break-word;max-height:4.6em;background:var(--bg)}
+#histList li button:hover{border-color:var(--accent)}
+#histList li button.done{border-color:var(--accent);color:var(--accent)}
+.editor{flex:1;display:flex;flex-direction:column;min-width:0}
 .bar{display:flex;gap:10px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
 .bar .name{font-weight:600;margin-right:auto;overflow:hidden;text-overflow:ellipsis}
 .bar label{font-size:.9rem;color:var(--mute);display:flex;gap:6px;align-items:center}
@@ -47,10 +44,9 @@ ul.recent li.empty{padding:10px 16px;border-top:1px solid var(--line)}
 #text:focus{outline:none}
 #err{display:none;background:#fde8e8;color:#8a1c1c;padding:10px 20px;font-size:.9rem}
 footer{padding:16px 20px;text-align:center;color:var(--mute);font-size:.85rem;border-top:1px solid var(--line)}
-
-@media (max-width:760px){
-  .layout{flex-direction:column}
-  aside#recent{width:100%;max-height:210px;border-right:0;border-bottom:1px solid var(--line)}
+@media (max-width:720px){
+  #pad{flex-direction:column}
+  #hist{width:auto;max-height:190px;border-right:0;border-bottom:1px solid var(--line)}
   #text{min-height:60vh}
 }
 </style>
@@ -59,35 +55,35 @@ footer{padding:16px 20px;text-align:center;color:var(--mute);font-size:.85rem;bo
 <header><a class="logo" href="/">Notepad</a><span class="mute" id="status"></span></header>
 <div id="err"></div>
 
-<div class="layout">
-  <aside id="recent" aria-label="Recent pads">
-    <h2>Recent pads</h2>
-    <ul class="recent" id="recentList"><li class="empty mute">No recent pads yet.</li></ul>
+<main id="home">
+  <h1>Write together, instantly.</h1>
+  <p class="lead">Open a pad, share the link, and everyone sees edits as they happen. No account needed.</p>
+  <button class="primary" id="new">Start a new pad</button>
+  <form class="open" id="openForm">
+    <input type="text" id="openName" placeholder="Open a pad by name" maxlength="40" aria-label="Pad name">
+    <button type="submit">Open pad</button>
+  </form>
+  <h2>Public pads</h2>
+  <ul class="pads" id="publicList"><li class="mute">Loading…</li></ul>
+</main>
+
+<section id="pad">
+  <aside id="hist" aria-label="Copy history">
+    <div class="head">
+      <h3>Last 10 copied</h3>
+      <button class="clear" id="clearHist" type="button">Clear</button>
+    </div>
+    <ul id="histList"></ul>
   </aside>
-
-  <div class="content">
-    <main id="home">
-      <h1>Write together, instantly.</h1>
-      <p class="lead">Open a pad, share the link, and everyone sees edits as they happen. No account needed.</p>
-      <button class="primary" id="new">Start a new pad</button>
-      <form class="open" id="openForm">
-        <input type="text" id="openName" placeholder="Open a pad by name" maxlength="40" aria-label="Pad name">
-        <button type="submit">Open pad</button>
-      </form>
-      <h2>Public pads</h2>
-      <ul class="pads" id="publicList"><li class="mute">Loading…</li></ul>
-    </main>
-
-    <section id="pad">
-      <div class="bar">
-        <span class="name" id="padName"></span>
-        <label><input type="checkbox" id="pub"> List in public pads</label>
-        <button id="copy">Copy link</button>
-      </div>
-      <textarea id="text" placeholder="Start typing. Anyone with this link can edit." spellcheck="true" disabled></textarea>
-    </section>
+  <div class="editor">
+    <div class="bar">
+      <span class="name" id="padName"></span>
+      <label><input type="checkbox" id="pub"> List in public pads</label>
+      <button id="copy">Copy link</button>
+    </div>
+    <textarea id="text" placeholder="Start typing. Anyone with this link can edit." spellcheck="true" disabled></textarea>
   </div>
-</div>
+</section>
 
 <footer>Anyone with a pad's link can edit it. Don't store passwords or private data here.</footer>
 
@@ -102,7 +98,7 @@ const FIREBASE_CONFIG = {
 // =================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, query, where, limit, getDocs, serverTimestamp }
+import { getFirestore, doc, setDoc, onSnapshot, collection, query, where, limit, getDocs, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
@@ -121,50 +117,41 @@ const go = name => { location.href = "/" + clean(name); };
 $("new").onclick = () => go(randomName());
 $("openForm").onsubmit = e => { e.preventDefault(); const n = clean($("openName").value); if (n) go(n); };
 
-// ====== Recent pads (the last 10 pads opened in this browser) ======
-const RECENT_KEY = "notepad-recent";
-const previews = {};   // pad id -> text, used for the sidebar snippets
+// ====== Copy history (last 10, stored in this browser only) ======
+const HIST_KEY = "notepad-copy-history", HIST_MAX = 10;
+const loadHist = () => {
+  try { const a = JSON.parse(localStorage.getItem(HIST_KEY) || "[]"); return Array.isArray(a) ? a.slice(0, HIST_MAX) : []; }
+  catch { return []; }
+};
+const saveHist = a => { try { localStorage.setItem(HIST_KEY, JSON.stringify(a)); } catch {} };
+let hist = loadHist();
 
-function getRecent() {
-  try {
-    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
-    return Array.isArray(list) ? list.slice(0, 10) : [];
-  } catch { return []; }
-}
-function addRecent(id) {
-  const list = [id, ...getRecent().filter(x => x !== id)].slice(0, 10);
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch {}
-}
-function renderRecent() {
-  const ul = $("recentList"), ids = getRecent();
+function renderHist() {
+  const ul = $("histList");
   ul.innerHTML = "";
-  if (!ids.length) { ul.innerHTML = '<li class="empty mute">No recent pads yet.</li>'; return; }
-  for (const id of ids) {
+  if (!hist.length) {
     const li = document.createElement("li");
-    const a = document.createElement("a");
-    a.href = "/" + id;
-    if (id === padId) a.setAttribute("aria-current", "page");
-    const n = document.createElement("span"); n.className = "rn"; n.textContent = id;
-    const t = document.createElement("span"); t.className = "rt";
-    const txt = (previews[id] || "").trim().replace(/\s+/g, " ").slice(0, 140);
-    t.textContent = txt || (id in previews ? "Empty pad" : "…");
-    a.append(n, t); li.append(a); ul.append(li);
+    li.className = "mute"; li.textContent = "Nothing copied yet. Select text in the pad and copy it.";
+    ul.append(li); return;
+  }
+  for (const t of hist) {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button"; b.textContent = t.length > 160 ? t.slice(0, 160) + "…" : t; b.title = "Click to copy again";
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(t); b.classList.add("done"); setTimeout(() => b.classList.remove("done"), 900); }
+      catch { showErr("Could not copy to clipboard."); }
+    };
+    li.append(b); ul.append(li);
   }
 }
-async function loadPreviews() {
-  if (!db) return;
-  await Promise.all(getRecent().map(async id => {
-    if (id === padId && id in previews) return;
-    try { const s = await getDoc(doc(db, "pads", id)); previews[id] = s.exists() ? (s.data().text || "") : ""; }
-    catch { previews[id] = ""; }
-  }));
-  renderRecent();
+function addHist(text) {
+  if (!text || !text.trim()) return;
+  hist = [text, ...hist.filter(x => x !== text)].slice(0, HIST_MAX);
+  saveHist(hist); renderHist();
 }
-const setPreview = (id, text) => { previews[id] = text; renderRecent(); };
+$("clearHist").onclick = () => { hist = []; saveHist(hist); renderHist(); };
 
-if (padId && padId !== "index.html") { addRecent(padId); renderRecent(); openPad(padId); }
-else { renderRecent(); loadHome(); }
-loadPreviews();
+if (padId && padId !== "index.html") openPad(padId); else loadHome();
 
 async function loadHome() {
   const ul = $("publicList");
@@ -190,10 +177,15 @@ function openPad(id) {
   $("pad").style.display = "flex";
   $("padName").textContent = id;
   document.title = id + " – Notepad";
+  renderHist();
   if (!db) return;
 
   const ta = $("text"), ref = doc(db, "pads", id);
   let timer = null, dirty = false;
+
+  const grabSelection = () => addHist(ta.value.slice(ta.selectionStart, ta.selectionEnd));
+  ta.addEventListener("copy", grabSelection);
+  ta.addEventListener("cut", grabSelection);
 
   const save = async () => {
     timer = null;
@@ -203,11 +195,7 @@ function openPad(id) {
       dirty = false; $("status").textContent = "Saved";
     } catch (e) { $("status").textContent = "Not saved"; showErr("Could not save: " + e.message); }
   };
-  const queueSave = () => {
-    dirty = true; $("status").textContent = "Editing…";
-    setPreview(id, ta.value);
-    clearTimeout(timer); timer = setTimeout(save, 350);
-  };
+  const queueSave = () => { dirty = true; $("status").textContent = "Editing…"; clearTimeout(timer); timer = setTimeout(save, 350); };
 
   ta.addEventListener("input", queueSave);
   $("pub").addEventListener("change", save);
@@ -220,11 +208,10 @@ function openPad(id) {
   onSnapshot(ref, snap => {
     ta.disabled = false;
     const d = snap.data();
-    if (!d) { setPreview(id, ""); return; }
+    if (!d) return;
     $("pub").checked = !!d.public;
     if (snap.metadata.hasPendingWrites || dirty) return;  // don't clobber your own typing
     const next = d.text || "", prev = ta.value;
-    setPreview(id, next);
     if (next === prev) return;
     // keep the cursor where it was relative to the unchanged text
     let p = 0; while (p < prev.length && p < next.length && prev[p] === next[p]) p++;
