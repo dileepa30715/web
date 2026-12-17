@@ -33,9 +33,14 @@ ul.pads li{border-bottom:1px solid var(--line);padding:10px 0;display:flex;justi
 #hist h3{margin:0;font-size:.95rem}
 #hist .clear{padding:4px 10px;font-size:.8rem}
 #histList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-#histList li button{display:block;width:100%;text-align:left;padding:8px 10px;font:.85rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;white-space:pre-wrap;word-break:break-word;max-height:4.6em;background:var(--bg)}
-#histList li button:hover{border-color:var(--accent)}
-#histList li button.done{border-color:var(--accent);color:var(--accent)}
+#hist h3.sv{margin:18px 0 10px}
+#histList li,#savedList li{display:flex;gap:6px;align-items:flex-start}
+#savedList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#hist li .act{flex:none;padding:6px 9px;font-size:.8rem;line-height:1.2}
+#hist li button.clip{display:block;flex:1;min-width:0;width:100%;text-align:left;padding:8px 10px;font:.85rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden;white-space:pre-wrap;word-break:break-word;max-height:4.6em;background:var(--bg)}
+#hist li button.clip{}
+#hist li button.clip:hover{border-color:var(--accent)}
+#hist li button.clip.done{border-color:var(--accent);color:var(--accent)}
 .editor{flex:1;display:flex;flex-direction:column;min-width:0}
 .bar{display:flex;gap:10px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
 .bar .name{font-weight:600;margin-right:auto;overflow:hidden;text-overflow:ellipsis}
@@ -74,6 +79,8 @@ footer{padding:16px 20px;text-align:center;color:var(--mute);font-size:.85rem;bo
       <button class="clear" id="clearHist" type="button">Clear</button>
     </div>
     <ul id="histList"></ul>
+    <h3 class="sv">Saved</h3>
+    <ul id="savedList"></ul>
   </aside>
   <div class="editor">
     <div class="bar">
@@ -126,23 +133,34 @@ const loadHist = () => {
 const saveHist = a => { try { localStorage.setItem(HIST_KEY, JSON.stringify(a)); } catch {} };
 let hist = loadHist();
 
+const SAVED_KEY = "notepad-saved-clips", SAVED_MAX = 100;
+let saved = (() => { try { const a = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } })();
+const persistSaved = () => { try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch {} };
+
+function clipRow(t, label, title, onAct) {
+  const li = document.createElement("li"), b = document.createElement("button"), x = document.createElement("button");
+  b.type = x.type = "button"; b.className = "clip";
+  b.textContent = t.length > 160 ? t.slice(0, 160) + "…" : t; b.title = "Click to copy";
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(t); b.classList.add("done"); setTimeout(() => b.classList.remove("done"), 900); }
+    catch { showErr("Could not copy to clipboard."); }
+  };
+  x.className = "act"; x.textContent = label; x.title = title; x.onclick = onAct;
+  li.append(b, x); return li;
+}
+function emptyRow(msg) { const li = document.createElement("li"); li.className = "mute"; li.textContent = msg; return li; }
+
 function renderHist() {
-  const ul = $("histList");
-  ul.innerHTML = "";
-  if (!hist.length) {
-    const li = document.createElement("li");
-    li.className = "mute"; li.textContent = "Nothing copied yet. Select text in the pad and copy it.";
-    ul.append(li); return;
-  }
-  for (const t of hist) {
-    const li = document.createElement("li"), b = document.createElement("button");
-    b.type = "button"; b.textContent = t.length > 160 ? t.slice(0, 160) + "…" : t; b.title = "Click to copy again";
-    b.onclick = async () => {
-      try { await navigator.clipboard.writeText(t); b.classList.add("done"); setTimeout(() => b.classList.remove("done"), 900); }
-      catch { showErr("Could not copy to clipboard."); }
-    };
-    li.append(b); ul.append(li);
-  }
+  const ul = $("histList"), sv = $("savedList");
+  ul.innerHTML = ""; sv.innerHTML = "";
+  if (!hist.length) ul.append(emptyRow("Nothing copied yet. Select text in the pad and copy it."));
+  for (const t of hist) ul.append(clipRow(t, saved.includes(t) ? "Saved" : "Save", "Keep this permanently", () => {
+    if (!saved.includes(t)) { saved = [t, ...saved].slice(0, SAVED_MAX); persistSaved(); renderHist(); }
+  }));
+  if (!saved.length) sv.append(emptyRow("Press Save on a copied item to keep it here."));
+  for (const t of saved) sv.append(clipRow(t, "✕", "Remove from saved", () => {
+    saved = saved.filter(x => x !== t); persistSaved(); renderHist();
+  }));
 }
 function addHist(text) {
   if (!text || !text.trim()) return;
